@@ -1,0 +1,6 @@
+~/dward-linux/scripts/start_dward
+~/lt/run_scripts
+sleep 20
+~/dward-linux/scripts/start_attack_on_victim 100
+sleep 100
+~/dward-linux/scripts/stop_attack_on_victim

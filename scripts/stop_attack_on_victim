@@ -1,0 +1,3 @@
+ssh -C attacker "sudo ~/cleo/cleo M STOP -F ~/cleo/slaves-at.txt -T 2.2.2.1 >/dev/null"
+ssh -C attacker "sudo pkill -9 cleo >/dev/null &"
+

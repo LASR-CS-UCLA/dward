@@ -1,0 +1,2 @@
+ssh -C attacker "./run_attack $1 >/dev/null &"
+

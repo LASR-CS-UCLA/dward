@@ -1,0 +1,5 @@
+sudo insmod ~/dward-linuxNet1/kernel/gst.o plen=60
+sudo insmod ~/dward-linuxNet1/kernel/rl.o LOCAL_ADDRESS=$2.1.0.0 LOCAL_MASK=16 hm=1 drop=$1
+cd ~/dward-linuxNet1
+./dward -inc -s /tmp -p $2.1.0.0 16 > /dev/null &
+
