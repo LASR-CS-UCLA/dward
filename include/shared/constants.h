@@ -17,7 +17,7 @@
    to outside host, IN means received from outside host for internal
    network */
 enum direction {IN, OUT, NONE};
-enum pack_type{SYN, SYNACK, ACK, DP, FIN, FINACK, RST, DNS, DNSACK, NTP};
+enum pack_type{SYN, SYNACK, ACK, DP, FIN, FINACK, RST, DNS, DNSACK, NTP, STREAM};
 
 /* Which part of statistics is queried, this is for kernel hashes */
 #define RL             0
