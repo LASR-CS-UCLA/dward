@@ -425,7 +425,8 @@ void protocol_classify(struct hash_entry* he)
 		  /* Remove it from good connections */
 		  delconn(key->localIP,key->foreignIP,
 			  key->localport,key->foreignport);
-		  
+		  printf("Bad connection rto %f\n",rto);
+		  fflush(stdout);
 		  if (REPLAY)
 		    false_bad++;
 		}
@@ -454,7 +455,7 @@ void protocol_classify(struct hash_entry* he)
 		/* Remove it from good connections */
 		delconn(key->localIP,key->foreignIP,
 			key->localport,key->foreignport);
-		
+		printf("Bad icmp %f\n",rto);
 		if (REPLAY)
 		  false_bad++;
 	      }

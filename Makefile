@@ -17,12 +17,12 @@ INSTALL = /usr/bin/install -c
 INSTALL_PROGRAM = ${INSTALL}
 INSTALL_DATA = ${INSTALL} -m 644
 
-OBJS = shared/hash.o \
+OBJS = shared/hash.o shared/functions.o \
 	application/classifier.o application/conn_stats.o \
 	application/flow_stats.o application/main.o \
 	application/process.o application/rate_limit.o \
 	application/rl_stats.o application/dward_ioctl.o \
-	application/get_packet_info.o	
+	application/get_packet_info.o application/replay.o \
 
 LIBS = -lcrypto -lpcap -lnsl -lpthread -lm
 

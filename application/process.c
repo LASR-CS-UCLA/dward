@@ -53,18 +53,13 @@ void process()
   int count = 0;
   while(TRUE)
     {
-      printf("%ld: Processing...\n",time(0));
       /* Every so often */
       sleep(CONN_OBS_INTERVAL);
-      printf("Conns...\n");
       process_conns();
-      printf("FInished conns %d\n",time(0));
       count += CONN_OBS_INTERVAL;
       if (count >= FLOW_OBS_INTERVAL)
 	{
-	  printf("Flows...\n");
 	  process_flows();
-	  printf("FInished flows %d\n",time(0));
 	  count = 0;
 	}
       print_stats();

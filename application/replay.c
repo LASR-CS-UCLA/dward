@@ -22,267 +22,303 @@
 
 /* Our includes */
 #include "replay.h"
-#include "monitor.h"
 #include "functions.h"
+#include "constants.h"
+#include "flow_stats.h"
+#include "conn_stats.h"
+
+/* Local address and mask */
+extern __u32 LOCAL_ADDRESS;
+extern int LOCAL_MASK;
 
 /* Global time */
 int starttime = 0;
 
-/* Buffers that keep trace data */
-#define BUF_SIZE 10000
-#define MIN_SIZE 1000
-char* udpbuffer[BUF_SIZE], *tcpbuffer[BUF_SIZE];
+/* Tracefile */
+extern FILE* tracefile;
 
-/* Tracefiles and related variables */
-FILE* udpfile = NULL, *tcpfile = NULL;
-int udpfilenum = 1, tcpfilenum = 1;
-char tracedir[80];
-
-/* Read and write indexes for buffers */
-int udp_write_index = 0,tcp_write_index = 0;
-int udp_read_index = 0,tcp_read_index = 0;
-
-/* Is there any more data */
-int udpmore = 1,tcpmore = 1;
-
-/* Reads tracefile and puts it into buffer. Asumption is that tracefiles 
-are generated using our sanitize tool from http://lasr.cs.ucla.edu/ddos/traces/public/sanitize/ */
-void get_trace()
+/* Function parse_time					       
+   take out time from tcpdump output  			
+   Input: tcpdump output in char array, int start position	
+   Output: float time */
+float parse_time(char* c, int* count)
 {
-  char filename[80];
-  printf("getting trace %d %d\n",udpfile,tcpfile);
-  fflush(stdout);
-  printf("udpmore %d tcpmore %d\n",udpmore,tcpmore);
-  while(udpmore || tcpmore)
-    {
-      if (udpmore)
-	{
-	  printf("UDP1\n");
-	  if ((((udp_write_index-udp_read_index + BUF_SIZE)%BUF_SIZE) < MIN_SIZE) && (udpmore == 1))
-	    {
-	      printf("UDP2");
-	      /* Now it is time to refill buffer */
-	      while((udp_write_index+1)%BUF_SIZE != udp_read_index && udpmore)
-		{
-		  if (udpfile!=NULL)
-		    {
-		      udpbuffer[udp_write_index] = malloc(255);
-		      fgets(udpbuffer[udp_write_index],255,udpfile);
-		      if (!feof(udpfile))
-			{
-			  udpbuffer[udp_write_index][strlen(udpbuffer[udp_write_index])-1]=0;
-			  udp_write_index = (udp_write_index+1) % BUF_SIZE;
-			}
-		    }
-		  if (!udpfile || feof(udpfile))
-		    {
-		      sprintf(filename,"%s/udp/file%d",tracedir,udpfilenum++);
-		      printf("Opening %s\n",filename);
-		      udpfile=fopen(filename,"r");
-		      printf("Opened %d\n",udpfile);
-		    }
-		  if (udpfile == NULL)
-		    {
-		      printf("UDP file is null\n");
-		      udpmore = 0;
-		    }
-		}
-	    }
-	}
-      if (tcpmore)
-	{
-	  if ((((tcp_write_index-tcp_read_index + BUF_SIZE)%BUF_SIZE) < MIN_SIZE) && (tcpmore == 1))
-	    {
-	      printf("Filling tcp buffer\n");
-	      /* Now it is time to refill buffer */
-	      while((tcp_write_index+1)%BUF_SIZE != tcp_read_index && tcpmore)
-		{
-		  if (tcpfile!=NULL)
-		    {
-		      tcpbuffer[tcp_write_index] = malloc(255);
-		      fgets(tcpbuffer[tcp_write_index],255,tcpfile);
-		      if (!feof(tcpfile))
-			{
-			  tcpbuffer[tcp_write_index][strlen(tcpbuffer[tcp_write_index])-1]=0;
-			  tcp_write_index = (tcp_write_index+1) % BUF_SIZE;
-			}
-		    }
-		  if (!tcpfile || feof(tcpfile))
-		    {
-		      sprintf(filename,"%s/tcp/file%d",tracedir,tcpfilenum++);
-		      printf("Opening %s\n",filename);
-		      tcpfile=fopen(filename,"r");
-		    }
-		  if (tcpfile == NULL)
-		      tcpmore = 0;
-		}
-	      printf("Filled\n");
-	    }
-	}
-      usleep(1);
-    }
+	int i = *count, j;
+	double val;
+	char temp[10];
+	for(i=0, j=0;i<strlen(c) && c[i]!=':';temp[j++]=c[i++]);
+	if (i >= strlen(c))
+	  return -1;
+	i++;
+	temp[j]=0;
+	val = (double)atoi(temp);
+	for(j=0;i<strlen(c) && c[i]!=':';temp[j++]=c[i++]);
+	if (i >= strlen(c))
+	  return -1;
+	i++;
+	temp[j]=0;
+	val = val*60 + atoi(temp);
+	for(j=0;i<strlen(c) && c[i]!='.';temp[j++]=c[i++]);
+	if (i >= strlen(c))
+	  return -1;
+	i++;
+	temp[j]=0;
+	val = val*60 + atoi(temp);
+	for(j=0;i<strlen(c) && !isspace(c[i]);temp[j++]=c[i++]);
+	i++;
+	temp[j]=0;
+	val = val+(double)atoi(temp)/1000000;
+	*count = i;
+	return val;
 }
 
-/* Read data from trace buffers in time order, parse it and
-   report to D-WARD */
+/* Read data from tracefile in time order, parse it and
+   update D-WARD statistics */
 void read_trace()
 {
-  double progstarttime, nowtime;
-  double t1, t2;
+  double oldtime=-1, nowtime, tracestarttime=-1, tracetime;
   struct timeval tv;
+  char c[2000],active=FALSE;
+  int count = 0;
 
   /* Wait for first read to finish */
-  while((tcp_read_index == tcp_write_index) && (udp_read_index == udp_write_index))
-      usleep(1);
-  printf("Starting read\n");
-  gettimeofday(&tv,0);
-  progstarttime = tv.tv_sec + (double)tv.tv_usec/1000000;
-  while(udpmore || tcpmore)
+  while(TRUE)
     {
-      while(1)
+      gettimeofday(&tv,0);
+      nowtime = tv.tv_sec + (double)tv.tv_usec/1000000;
+      if (oldtime == -1)
+	oldtime = nowtime;
+      count = 0;
+      /* Get new line if the old one has been parsed */
+      if (!active)
 	{
-	  gettimeofday(&tv,0);
-	  nowtime = tv.tv_sec + (double)tv.tv_usec/1000000;
-	  if(udp_read_index == udp_write_index && udpmore)
-	    {
-	      printf("reading udp\n");
-	      /* Wait to read more */
-	      if (udpmore == 1)
-		{
-		  printf("udpmore %d\n",udpmore);
-		  usleep(1);
-		  continue;
-		}
-	    }
-	  if(tcp_read_index == tcp_write_index && tcpmore)
-	    {
-	      printf("reading tcp\n");
-	      /* Wait to read more */
-	      if (tcpmore == 1)
-		{
-		  usleep(1);
-		  continue;
-		}
-	    }
-	  /* End of files and buffers */
-	  if((udp_read_index == udp_write_index) && (tcp_read_index == tcp_write_index))
+	  if (fgets(c,2000,tracefile) == NULL && !feof(tracefile))
 	    break;
-	  t1 = t2 = -1;
-	  /* Scan the packet time */
-	  if (udp_read_index != udp_write_index 
-		&& udpbuffer[udp_read_index] != 0)
-	    sscanf(udpbuffer[udp_read_index],"%lf",&t1);
-	  if (tcp_read_index != tcp_write_index 
-	      && tcpbuffer[tcp_read_index] != 0)
-	    sscanf(tcpbuffer[tcp_read_index],"%lf",&t2);
-	  printf("t1 %f t2 %f time %f\n",t1,t2,nowtime-progstarttime);
-	  /* Check for errors in tracefile format */
-	  if ((t1<0) || (t2<0))
-	    exit(1);
-	  /* It is too early to play TCP or UDP packet */
-	  if (((t1 > nowtime-progstarttime) && (t2 > nowtime-progstarttime)) || ((t1==-1) && (t2 == -1)))
-	    break;
-	  /* Time to play UDP */
-	  if (t1 > -1 && (t2 == -1 || t1 < t2))
-	    {
-	      parse(udpbuffer[udp_read_index]);
-	      free(udpbuffer[udp_read_index]);
-	      udpbuffer[udp_read_index]=0;
-	      udp_read_index = ((udp_read_index)+1)%BUF_SIZE;
-	      continue;
-	    }
-	  /* Time to play TCP */
-	  else
-	    {
-	      parse(tcpbuffer[tcp_read_index]);
-	      free(tcpbuffer[tcp_read_index]);
-	      tcpbuffer[tcp_read_index]=0;
-	      tcp_read_index = ((tcp_read_index)+1)%BUF_SIZE;
-	      continue;
-	    }
+	  if(feof(tracefile))
+	    return;
+	  c[strlen(c)-1]=0;
 	}
+      tracetime = parse_time(c, &count);
+      if (tracestarttime == -1)
+      tracestarttime = tracetime;
+      if ((tracetime - tracestarttime) <= (nowtime - oldtime))
+      {
+	parse(c, count);
+	active = FALSE;
+      }
+      else
+      {
+	active = TRUE;
+	usleep(1);
+	continue;
+      }
     }
 }
 
-
-/* Parses sanitized tcpdump output, then reports to D-WARD */
-int parse(char* c)
+/* Parse IP address and port from tcpdump notation */
+int parseIPAddress(char* c, unsigned int* address, unsigned short* port)
 {
-	int counter = 0;
-	char t[80], source[80], dest[80];
-	char sport[80], dport[80];
-	int source_port, dest_port, length;
-	double timestamp;
-	struct timeval tv;
-
-	if (c==0)
+	int i, dots = 0, ja=0, jp=0;
+	char tempa[17],tempp[6];
+	for (i=0;i<strlen(c);i++)
+	{
+		if (c[i] == '.')
+		{
+		  dots++;
+		  if (dots<4)
+		    tempa[ja++] = c[i];
+		}
+		else 
+		{
+		  if(isdigit(c[i]))
+		    {
+		      if (dots<4)
+			tempa[ja++] = c[i];
+		      else
+			tempp[jp++] = c[i];
+		    }
+		}
+	}
+	tempa[ja] = 0;
+	tempp[jp] = 0;
+	if (dots == 4 || dots == 3) 
+	  {
+	    if (strlen(tempa))
+	      *address = inet_addr(tempa);
+	    if (strlen(tempp))
+	      *port = (short)atoi(tempp);
+	    return 1;
+	  }
+	else
 		return 0;
-	get_word(c,&counter,t);
-	if (starttime == 0)
-	  {
-	    timestamp = 0;
-	    starttime = strtod(t,0);
-	  }
-	else
-	  timestamp = strtod(t,0);
-	eat_space(c,&counter);
-	get_word(c,&counter,t);
-	strcpy(source, t);
-	eat_space(c,&counter);
-	get_word(c,&counter,t);
-	strcpy(dest, t);
-	eat_space(c,&counter);
-	
-	/* TCP or UDP */
-	get_word(c,&counter,t);
-	strcpy(sport,t);
-	eat_space(c,&counter);
-	get_word(c,&counter,t);
-	strcpy(dport,t);
-	/* Convert ports to numbers */
-	if(isNumber(sport))
-	  {
-	    source_port = atoi(sport);
-	  }
-	else
-	  {
-	    fprintf(stderr,"%s not a number \n",sport);
-	    return 0;	    
-	  }
-	
-	if(isNumber(dport))
-	  {
-	    dest_port = atoi(dport);
-	  }
-	else 
-	  {
-	    fprintf(stderr,"%s not a number \n",dport);
-	    return 0; 
-	  }
-	eat_space(c,&counter);
-	get_word(c,&counter,t);
-	if (!strcmp(t,"U"))
-	  {
-	    /* UDP packet */
-	    eat_space(c,&counter);
-	    get_word(c,&counter,t);
-	    length = atoi(t);
-	    gettimeofday(&tv,0);
-	    report_monitor(tv.tv_sec+(double)tv.tv_usec/1000000,source,source_port, 
-			   dest, dest_port, length,IPPROTO_UDP);
-	  }
-	else
-	  {
-	    /* TCP packet */
-	    length = atoi(t);
-	    eat_space(c,&counter);
-	    get_word(c,&counter,t);	
-	    gettimeofday(&tv,0);
-	    report_monitor(tv.tv_sec+(double)tv.tv_usec/1000000,source,source_port, 
-			   dest, dest_port, length,IPPROTO_TCP);
-	  }
-	return 1;
 }
+
+/* Parse tcpdump output, update cache  			
+   Input: tcpdump output in char array, 
+          starting index for parsing
+   Output: void	*/
+void parse(char* c, int counter)
+{
+	int protocol,srcmp,dstcmp, hdrlen, bytes;
+	char t[80];
+	unsigned int source, dest;
+	unsigned short sport, dport;
+	enum direction dir = NONE;
+	enum pack_type ptype;
+	__u32 mask = ((__u32)(~0)) >> (__u32)(32-LOCAL_MASK);
+	eat_space(c,&counter);
+	get_word(c,&counter,t);
+	sport = 0;
+	ptype = DP;
+
+	/* Ignore ARP and Ethernet traffic */
+	if (!parseIPAddress(t, &source, &sport))
+	  {
+	    printf("Not IP address %s\n",t);
+	    return;
+	  }
+	eat_space(c,&counter);
+	eat_word(c,&counter);
+	eat_space(c,&counter);
+	get_word(c,&counter,t);
+	dport = 0;
+	hdrlen = 20;
+	bytes = 0;
+	/* Ignore ARP and Ethernet traffic */
+	if (!parseIPAddress(t,&dest, &dport))
+	  {
+	    printf("Not IP address %s\n",t);
+	    return;
+	  }
+	eat_space(c,&counter);
+	get_word(c,&counter,t);
+	/* Account for bytes in TCP and UDP packets */
+	if (!strcmp(t,"P") || !strcmp(t,"R") || !strcmp(t,"FP") 
+	    || !strcmp(t,"S") || !strcmp(t,"F") || !strcmp(t,"."))
+	{
+	  protocol = IPPROTO_TCP;
+	  hdrlen += 20;
+	  /* Do nothing if it is ack, otherwise take byte info out */
+	  eat_space(c,&counter);
+	  get_word(c,&counter,t);
+	  if(strcmp(t,"ack"))
+	    {
+	      char temp[30];
+	      int start = FALSE, j=0,i;
+	      ptype = ACK;
+
+	      for(i=0;i<strlen(t);i++)
+		{
+		  if(t[i]=='(')
+		    start = TRUE;
+		  else if (isdigit(t[i]) && start)
+		    temp[j++] = t[i];	  
+		}
+	      if (j)
+		bytes += atoi(temp);
+	    }
+	}
+	/* First parse ICMP data in case packets were truncated */
+	else if (sport == 0 && dport == 0)
+	{
+	  protocol = IPPROTO_ICMP;
+	  hdrlen += 4;
+	}
+	/* Assume it is UDP packet */
+	else
+	  {
+	    char temp[30];
+	    int start = FALSE, j=0,i;
+	    hdrlen += 8;
+	    protocol = IPPROTO_UDP;
+
+	    /* First try parsing truncated UDP packets */
+	    if (!strcmp(t,"udp"))
+	      {
+		eat_space(c,&counter);
+		get_word(c,&counter,t);
+		bytes += atoi(t);
+	      }
+	    else
+	      {
+		for(i=counter;i<strlen(c);i++)
+		  {
+		    if(c[i]=='(')
+		      {
+			start = TRUE;
+			if (j)
+			  bytes += atoi(temp);
+			j=0;
+		      }
+		    else if(c[i]==')')
+		      {
+			start = FALSE;
+			temp[j]=0;
+		      }
+		    else if (isdigit(c[i]) && start)
+		      temp[j++] = c[i];	  
+		  }
+		if (j)
+		  bytes += atoi(temp);
+	      }
+	    if(sport == NTP_PORT || dport == NTP_PORT)
+	      {
+		ptype = NTP;
+	      }
+	    if(sport == RP_PORT || dport == RP_PORT)
+	      {
+		ptype = STREAM;
+	      }
+	    if(sport == DNS_PORT || dport == DNS_PORT)
+	      {
+		if(sport == DNS_PORT)
+		  {
+		    ptype = DNSACK;
+		  }
+		else
+		  {
+		    ptype = DNS;
+		  }
+	      }
+	  }
+
+	srcmp = ((source & mask)
+		 == (LOCAL_ADDRESS & mask));
+	dstcmp = ((dest & mask) 
+		  == (LOCAL_ADDRESS & mask)); 
+
+	if (srcmp && !dstcmp)
+	  {	
+	    dir = OUT;
+	  }
+	else if (!srcmp && dstcmp)
+	  {
+	    dir = IN;
+	  }
+
+	if (dir == IN || dir == OUT)
+	  {
+	    if(srcmp)
+	      {
+		int class;
+		class = update_conn_num(source,dest,sport,dport,dir,
+				  hdrlen+bytes,protocol,ptype);
+		update_flow_num(dest,dir, hdrlen+bytes, 
+				protocol, 0, class, ptype);
+	      }
+	    else
+	      {
+		int class;
+		class = update_conn_num(dest,source,dport,sport,dir,
+					hdrlen+bytes,protocol,ptype);
+		update_flow_num(source,dir, hdrlen+bytes, 
+				protocol, 0, class, ptype);
+	      }
+	  }
+}
+
+
+
 
 
 

@@ -120,7 +120,8 @@ long find_flow_num(unsigned int);
 long add_flow(char*);
 long add_flow_num(unsigned int);
 void update_flow(char*, enum direction, int, int, int, int,enum pack_type);
-void update_flow_num(unsigned int, enum direction, int,int, int, int, enum pack_type);
+void update_flow_num(unsigned int, enum direction, int,int, 
+		     int, int, enum pack_type);
 void initialize_flows();
 void flowhash_cleanup(int);
 int find_flow_class(unsigned int);
@@ -128,6 +129,8 @@ void reset_flow(long);
 void update_connections(unsigned int, int);
 void remove_connections(unsigned int, int);
 int set_cossack_flag_and_rate(unsigned int, int, int, int);
+int set_alert(unsigned int);
+int set_rate_limit(unsigned int, int);
 #endif
 
 

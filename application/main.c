@@ -24,17 +24,16 @@
 #include "dward.h"
 #include "gui.h"
 #include "functions.h"
+#include "replay.h"
 
-extern int cadd, cdel;
 extern struct hash_table* ConnHash; 
-extern int updates, finds, inserts, gettings;
 int sent = 1;
 int ProcessedMessages = 0;
 long classifications = 0;
 
 /*********** PREFIX CONFIG RELATED ***********/
-__u32 LOCAL_ADDRESS, WATCHDOG_ADDRESS;
-int LOCAL_MASK, WATCHDOG_PORT, GUIPORT;
+__u32 LOCAL_ADDRESS = 0, WATCHDOG_ADDRESS;
+int LOCAL_MASK = -1, WATCHDOG_PORT, GUIPORT;
 char MY_ADDRESS[17];
 
 /*********** DEBUG RELATED ***********/
@@ -57,9 +56,10 @@ int ABSOLUTE_TIME = FALSE;
 /* This flag indicates that trace data should be used for
    generation of background traffic */
 int REPLAY = FALSE;
-char tracedir[80];
-extern FILE* udpfile, *tcpfile;
-extern int udpfilenum, tcpfilenum;
+char tracefile_name[80];
+FILE* tracefile;
+void get_trace();
+void read_trace();
 
 /*********** GUI RELATED ***********/
 /* This flag indicates that data should be generated for 
@@ -93,8 +93,9 @@ void send_to_GUI(int sent_to, int received_from, int sent_bytes,
 	  {
 	    memset(buf,20,100);
 	    rl = find_rate_limit_num(address);
-	    sprintf(buf,"2 %d %d %d %d %d %d %d %d %d %d %s %s,",timenow,rl,
-		    sent_to,received_from,sent_bytes,received_bytes,
+	    sprintf(buf,"2 %ld %d %d %d %d %d %d %d %d %d %s %s,",
+		    timenow,rl,sent_to,received_from,
+		    sent_bytes,received_bytes,
 		    attack_packets,attack_bytes,gdtot,bdtot,
 		    MY_ADDRESS,victims[k]);
 	    send(guifd,buf,100,0);
@@ -122,7 +123,7 @@ int defsock = -1;
 
 void parse_defcom_message(char* message)
 {
-  int kind, count=0;
+  int count=0;
   char temp[80];
   get_word(message, &count, temp);
   if (atoi(temp) == 1)
@@ -135,12 +136,8 @@ void parse_defcom_message(char* message)
       eat_space(message,&count);
       get_word(message, &count, temp);
       index=find_flow(temp);
-      printf("Attack on %s\n",temp);
       if (index != NOT_FOUND)
-	{
 	  set_alert(inet_addr(temp));
-	  printf("Set alert on %d\n",index);
-	}
     }
   else if (atoi(temp) == 2)
     {
@@ -171,7 +168,7 @@ void receive_defcom()
   fd_set readfds;
   char buf[BUF_SIZE];
   int addr_len = sizeof(struct sockaddr_in), n;
-
+  
   FD_CLR(defsock, &readfds);
   FD_SET(defsock, &readfds);
   while (TRUE)
@@ -184,9 +181,8 @@ void receive_defcom()
       if (FD_ISSET(defsock,&readfds))
 	{
 	  n=recvfrom(defsock,buf, BUF_SIZE-1, 0,
-			    (struct sockaddr *)&their_addr,&addr_len);
+		     (struct sockaddr *)&their_addr,&addr_len);
 	  buf[n]=0;
-	  printf("Received from DEFCOM %s\n",buf);
 	  parse_defcom_message(buf);
 	}
     }
@@ -219,7 +215,6 @@ void sendMulticastMessage(char* target, int type)
     {
       memset(buf,20,100);
       sprintf(buf,"Dward Key=%d; %s %d\n",numAttacks++,target,type);
-      printf("Sending %s\n",buf);
       send(commfd,buf,100,0);
       memset(buf,0,100);
       sprintf(buf,"5 %s,",MY_ADDRESS);
@@ -435,10 +430,10 @@ void multicast()
 	    {
 	      if (ABSOLUTE_TIME)
 		fprintf(dward_coss_stats,"%d: \tD-WARD received COSSACK"
-			" message: %s",time(0), buf);
+			" message: %s",(int)time(0), buf);
 	      else
 		fprintf(dward_coss_stats,"%d: D-WARD received COSSACK"
-			" message: %s",timenow, buf);
+			" message: %s", (int)timenow, buf);
 	      fflush(dward_coss_stats);
 	    }
 	  process_multicast(buf);
@@ -450,7 +445,7 @@ void multicast()
 
 /*********** CLASSIFICATION RELATED ***********/
 /* This flag indicates new detection of increasing
-   rate and pulisng attacks */
+   rate and pulsing attacks */
 int INC = FALSE;
 
 /*********** STATS RELATED ***********/
@@ -519,9 +514,9 @@ void print_stats()
 		gd[i], gp[i],
 		bd[i], bp[i], Astats);
 	  else
-	    fprintf(stats,"%ld %d %d %d %d %f %d %d\n",ct-bt-index+i,
+	    fprintf(stats,"%ld %d %d %d %d %f\n",ct-bt-index+i,
 		    gd[i], gp[i],
-		    bd[i], bp[i], Astats,cadd,cdel);
+		    bd[i], bp[i], Astats);
       fflush(stats);
     }
 }
@@ -533,15 +528,15 @@ int dward_fd, sniff_fd;
 int main(int argc, char** argv)
 {
   int i;
-  pthread_t threadp, threadgt, threadrt, threadc, threadpm, threaddef;
+  pthread_t threadp,threaddef, threadpm, threadc, threadrt;
   FILE* prefixinfo;
-
+  
   timenow = 0;
   bt = time(0);
-
+  
   /* Initialize RNG */
   srand(time(0));
-
+  
   /* Take out options */
   for(i=0;i<argc;i++)
     {
@@ -560,6 +555,7 @@ int main(int argc, char** argv)
 	}
       else if (!strcmp(argv[i],"-p"))
 	{
+	  /* Prefix can also be specified from command line */
 	  LOCAL_ADDRESS=inet_addr(argv[++i]);
 	  LOCAL_MASK = atoi(argv[++i]);
 	}
@@ -572,7 +568,7 @@ int main(int argc, char** argv)
       else if (!strcmp(argv[i],"-rep"))
 	{
 	  REPLAY = TRUE;
-	  strcpy(tracedir,argv[++i]);
+	  strcpy(tracefile_name,argv[++i]);
 	}
       /* GUI option */
       else if(!strcmp(argv[i],"-g"))
@@ -603,15 +599,15 @@ int main(int argc, char** argv)
 	  ABSOLUTE_TIME = TRUE;
 	}
     }
-  /*
-  /* Load prefix info 
+  /* Load prefix info */
   prefixinfo = fopen("configure/prefix.config","r");
   if (!prefixinfo)
     {
-      fprintf(stderr,"\tNo prefiix.config file in confugire directory!\n");	 
+      fprintf(stderr,"\tNo prefiix.config file "
+	      "in confugire directory!\n");	 
       exit(1);
     }
-  /* Quick and dirty parsing 
+  /* Quick and dirty parsing */
   while(!feof(prefixinfo))
     {
       char a[255], left[80], right[80];
@@ -642,13 +638,16 @@ int main(int argc, char** argv)
 	{
 	  if (!strcmp(left,"LOCAL_ADDRESS"))
 	    {
-	      LOCAL_ADDRESS=inet_addr(right);
-	      fflush(stdout);
+	      if (LOCAL_ADDRESS == 0)
+		LOCAL_ADDRESS=inet_addr(right);
 	    }
 	  if (!strcmp(left,"WATCHDOG_ADDRESS"))
 	    WATCHDOG_ADDRESS=inet_addr(right);
 	  else if(!strcmp(left,"LOCAL_MASK"))
-	    LOCAL_MASK = atoi(right);
+	    {
+	      if (LOCAL_MASK == -1)
+		LOCAL_MASK = atoi(right);
+	    }
 	  else if(!strcmp(left,"MY_ADDRESS"))
 	    strcpy(MY_ADDRESS,right);	  
 	  else if(!strcmp(left,"GUI_PORT"))
@@ -657,7 +656,6 @@ int main(int argc, char** argv)
 	    WATCHDOG_PORT = atoi(right);
 	}
     }
-  */
   /* Open statistics files */
   if (STATS)
     {
@@ -671,8 +669,10 @@ int main(int argc, char** argv)
       /* Fail gracefully if you have to */
       if (!stats || !timefile || !rlstats)
 	{
-	  fprintf(stderr,"\tSTATS option given but files cannot be created!\n");
-	  fprintf(stderr,"\tCheck if stats directory exists with write permission!\n");
+	  fprintf(stderr,"\tSTATS option given but files"
+		  " cannot be created!\n");
+	  fprintf(stderr,"\tCheck if stats directory exists "
+		  "with write permission!\n");
 	  exit(1);
 	}
     }
@@ -689,15 +689,18 @@ int main(int argc, char** argv)
       sprintf(temp,"%s/dward_stats_parsable.txt",statsdir);
       dward_stats_parsable = fopen(temp,"w");
       /* Fail gracefully if you have to */
-      if(!dward_coss_stats || !coss_stats || !dward_stats || !dward_stats_parsable)
+      if(!dward_coss_stats || !coss_stats 
+	 || !dward_stats || !dward_stats_parsable)
 	{
-	  fprintf(stderr,"\tRED_TEAM option given but files cannot be created!\n");
-	  fprintf(stderr,"\tCheck if %s directory exists with write permission!\n",statsdir);
+	  fprintf(stderr,"\tRED_TEAM option given but files "
+		  "cannot be created!\n");
+	  fprintf(stderr,"\tCheck if %s directory exists with "
+		  "write permission!\n",statsdir);
 	  exit(1);
 	}
     }
   /* Open debug files */
-  if (DEBUG)
+  if (DEBUG || REPLAY)
     {
       flowdebug = fopen("debug/flow.txt","w");
       conndebug = fopen("debug/conn.txt","w");
@@ -710,8 +713,10 @@ int main(int argc, char** argv)
       if (!flowdebug || !conndebug || !mondebug 
 	  || !classdebug || !rldebug || (GUI && !guidebug))
 	{
-	  fprintf(stderr,"\tDEBUG option given but files cannot be created!\n");
-	  fprintf(stderr,"\tCheck if debug directory exists with write permission!\n");
+	  fprintf(stderr,"\tDEBUG option given but files "
+		  "cannot be created!\n");
+	  fprintf(stderr,"\tCheck if debug directory exists with "
+		  "write permission!\n");
 	  exit(1);
 	}
     }
@@ -719,37 +724,36 @@ int main(int argc, char** argv)
   /* Open D-WARD device */  
   dward_fd = open("/dev/dward",O_RDONLY);
   if (dward_fd < 0) {
-     fprintf(stderr,"Could not open dward device\n");
-     exit(1);
+    fprintf(stderr,"Could not open dward device\n");
+    exit(1);
   }
-
+  
   /* Open sniff device */
   sniff_fd = open("/dev/sniff",O_RDONLY);
   if (sniff_fd < 0) {
-     fprintf(stderr,"Could not open sniff device\n");
-     exit(1);
+    fprintf(stderr,"Could not open sniff device\n");
+    exit(1);
   }
-
+  
   /* Create all necessary hashes */
   initialize_flows();
   initialize_conns();
   initialize_rl();
-
+  
   /* If DefCOM communication is enabled */  
   if (DefCOM)
     {
-      int on,n;
       struct sockaddr_in my_addr;    
       if ((defsock = socket(AF_INET, SOCK_DGRAM, UDP)) == -1) 
 	{
 	  perror("socket");
 	  exit(1);
 	}
-
-      my_addr.sin_family = AF_INET;         // host byte order
-      my_addr.sin_port = htons(DEFPORT);     // short, network byte order
-      my_addr.sin_addr.s_addr = INADDR_ANY; // automatically fill with my IP
-      memset(&(my_addr.sin_zero), '\0', 8); // zero the rest of the struct
+      
+      my_addr.sin_family = AF_INET;        
+      my_addr.sin_port = htons(DEFPORT);     
+      my_addr.sin_addr.s_addr = INADDR_ANY; 
+      memset(&(my_addr.sin_zero), '\0', 8); 
 
       if (bind(defsock, (struct sockaddr *)&my_addr,
 	       sizeof(struct sockaddr)) == -1) {
@@ -844,27 +848,39 @@ int main(int argc, char** argv)
 	    temp[j++]=buf[i];
 	}
     }  
-
+  
   /* Start DefCOM thread */
   if (DefCOM)
     pthread_create(&threaddef, NULL, (void*)receive_defcom, NULL); 	
-
+  
   /* Start communication thread */
   if (COSSACK)
     pthread_create(&threadc, NULL, (void*)multicast, NULL); 	
-
+  
   /* Start processing thread */
   pthread_create(&threadp, NULL, (void*)process, NULL); 	
-
+  
   /* Start replay */
   if (REPLAY)
     {
-      /* pthread_create(&threadgt, NULL, (void*)get_trace, NULL); 	
-	 pthread_create(&threadrt, NULL, (void*)read_trace, NULL); */	
+      tracefile=fopen(tracefile_name,"r");
+      /* Fail gracefully if you have to */
+      if (!tracefile)
+	{
+	  fprintf(stderr,"\tREPLAY option given but no tracefile %s"
+		  " can be found!\n",tracefile_name);
+	  exit(1);
+	}
+      pthread_create(&threadrt, NULL, (void*)read_trace, NULL); 
+      pthread_join(threadrt,NULL);
     }
+
   /* Start monitoring thread */
-  pthread_create(&threadpm, NULL, (void*)run_monitor, NULL); 	
-  pthread_join(threadp,NULL);
+  if (!REPLAY)
+    {
+      pthread_create(&threadpm, NULL, (void*)run_monitor, NULL); 	
+      pthread_join(threadp,NULL);
+    }
   return 0;
 }
 

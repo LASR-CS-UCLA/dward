@@ -2,8 +2,9 @@
 #define __REPLAY_H
 
 /* Functions defined in replay.c */
-void get_trace();
 void read_trace(void);
-int parse(char*);
+void parse(char*,int);
+int parseIPAddress(char*, unsigned int*, unsigned short*);
+float parse_time(char*, int*);
 
 #endif

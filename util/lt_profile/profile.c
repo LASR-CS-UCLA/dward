@@ -417,7 +417,7 @@ void get_statistics(int second, FILE* input)
 	c=malloc(2000*sizeof(char));
 	while(!feof(input))
 	{
-	  errno = 0;
+	  errno = 0
 	  if (fgets(c,2000,input) == NULL && !feof(input))
 	    {
 	      if (errno == EBADF)
