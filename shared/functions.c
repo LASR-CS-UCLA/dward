@@ -1,4 +1,17 @@
+#include <string.h>
+#include <stdio.h>
+#include <time.h>
 #include "functions.h"
+
+char* months[12]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+
+/* Get human readable time from UTC notation */
+void gettime(unsigned int t, char* times)
+{
+  const time_t t = time(0);
+  strcpy(times,ctime(&t));
+  times[strlen(times)-1]=0;
+}
 
 /* Does the string contain a number */
 int isNumber(char* num)

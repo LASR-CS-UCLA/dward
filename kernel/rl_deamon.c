@@ -30,7 +30,6 @@
 #include <endian.h>
 #include <unistd.h>
 #include <linux/devfs_fs_kernel.h>
-//#include <net/checksum.h>
 
 #include "hash.h"
 #include "fhash.h"
@@ -56,6 +55,11 @@ extern void create_connhash();
 extern struct hash_table* ConnHash; 
 struct timer_list *my_timer;
 extern struct file_operations dward_fops;
+
+
+/* How many dropped packets to log on attack signal */
+#define MAX_LOG 100
+int dropped = MAX_LOG;
 
 /* Local address and mask */
 char *LOCAL_ADDRESS = 0;
@@ -88,6 +92,9 @@ int fw = 0;
 struct semaphore s;
 struct timeval tv, now,pv;
 __u32 temp;
+
+/* Make dotted notation from 32-bit address */
+extern void ntoa( __u32, char*);
 
 /* Make 32-bit address from dotted notation */
 __u32 addr(char* c)
@@ -151,6 +158,7 @@ int resetconn(unsigned int address1,
 int addflow(unsigned int address, int rl)
 {
   insert_rate_limit(address, rl);
+  dropped = MAX_LOG;
   return 0;
 }
 
@@ -288,6 +296,7 @@ static unsigned int nf_packet_passing(unsigned int hook, struct sk_buff **pskb,
   struct icmphdr *icmp;
   __u32 source,dest,seqnum = 0, acknum = 0;
   int k, rate_limit, sent_bytes, good_bytes, gbsec, i, j, syns_sent;
+  char source_string[18], dest_string[18];
 
   do_gettimeofday(&pv);
   down(&s);
@@ -428,7 +437,6 @@ static unsigned int nf_packet_passing(unsigned int hook, struct sk_buff **pskb,
 		{
 			ip->id=1;
 			ip->check=0;
-			//ip->check=ip_fast_csum((unsigned char *)ip, ip->ihl);
 		}
 		up(&s);
 		do_gettimeofday(&tv);
@@ -468,11 +476,7 @@ static unsigned int nf_packet_passing(unsigned int hook, struct sk_buff **pskb,
 				      /* Pass packet */
 				      good_packet = TRUE;
 				    }
-				  //else
-				  //printk("Syn rate exhausted %d needed %d\n", syns_sent, syns_sent+bytes);
 			      }
-			      //else 
-			      //	printk("Doesn't match, machine os %d last seqnum %u this one %u predicted %u packet from %x:%d to %x:%d \n",my_hosts[i].os_type,my_hosts[i].seqnum[my_hosts[i].prev],ntohl(tcp->seq),prediction, source, sport, dest, dport);
 			    }
 			  break;
 			}
@@ -509,9 +513,13 @@ static unsigned int nf_packet_passing(unsigned int hook, struct sk_buff **pskb,
 		      attack_dropped[curstats] += bytes;
 		    else
 		      {
-			//if (ip->protocol == IPPROTO_TCP)
-			//printk("Dropping good, prediction %u real %u\n",
-			//     prediction,ntohl(tcp->seq));
+			if (dropped)
+			  {
+			    ntoa(source, source_string);
+			    ntoa(dest, dest_string);
+			    printk("Dropping packet from %s:%u to %s:%u protocol %d\n",source_string,sport,dest_string,dport,ip->protocol); 
+			    dropped --;
+			  }
 			good_dropped[curstats] += bytes;
 		      }
 		    up(&s);

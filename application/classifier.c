@@ -125,7 +125,7 @@ void multiparam_classify(struct hash_entry* he)
 	{
 	  /* Detect the attack. This should check for UDP too
 	     but this is future work. */
-	  if (fs->track_TCP>0 || fs->track_ICMP>0 || fs->track_OTHER>0)
+	  if (fs->track_TCP>0 || fs->track_OTHER>0)
 	    {
 	      isAttack = INCREASING_ATTACK;
 	    }
@@ -281,10 +281,12 @@ void multiparam_classify(struct hash_entry* he)
 	    }
 	  else
 	    {
-	      fprintf(dward_stats,"%ld: \tFlow to %s ID %d classified as ",
-		      timenow,inet_ntoa(in),fs->ID);
-	      fprintf(dward_stats_parsable,"C \tF \t%ld \t%s \t%d \t",
-		      timenow,inet_ntoa(in),fs->ID);
+	      char times[100];
+	      gettime(time(0), times);
+	      fprintf(dward_stats,"%s: \tFlow to %s ID %d sent %d rec %d classified as ",
+		      times,inet_ntoa(in),fs->ID,fs->sent_to, fs->received_from);
+	      fprintf(dward_stats_parsable,"C \tF \t%s \t%s \t%d \t",
+		      times,inet_ntoa(in),fs->ID);
 	    }
 	  switch(fs->classification)
 	    {
@@ -472,10 +474,6 @@ void protocol_classify(struct hash_entry* he)
 		(key->foreignport == RP_PORT && rtp_rto > MAX_RTP_RTO))
 	      {
 		cs->classification = BAD;
-		printf("Classified %x:%d to %x:%d as bad, state %d rto %lf\n",
-		       key->localIP, key->localport, 
-		       key->foreignIP, key->foreignport,
-		       cs->application_state, rtp_rto);
 		cdel++;
 		/* Remove it from good connections */
 		delconn(key->localIP,key->foreignIP,
@@ -487,10 +485,6 @@ void protocol_classify(struct hash_entry* he)
 	    else if (cs->application_state != NOSTATE)
 	      {
 		cs->classification = GOOD;
-		printf("Classified %x:%d to %x:%d as good, state %d rto %lf\n",
-		       key->localIP, key->localport, 
-		       key->foreignIP, key->foreignport,
-		       cs->application_state, rtp_rto);
 		cadd++;
 		/* Add it to good connections */
 		addconn(key->localIP,key->foreignIP,
@@ -553,20 +547,22 @@ void protocol_classify(struct hash_entry* he)
 	  if(ABSOLUTE_TIME)
 	    {
 	      fprintf(dward_stats,
-		      "%ld: \tConnection %s:%d %s:%d ID %d protocol %s classified as ",
-		      time(0),a1,key->localport,a2,key->foreignport, cs->ID,print_proto(cs->protocol));
+		      "%ld: \tConnection %s:%d %s:%d ID %d protocol %s sent %d received %d classified as ",
+		      time(0),a1,key->localport,a2,key->foreignport, cs->ID,print_proto(cs->protocol),cs->sent_to, cs->received_from);
 	      fprintf(dward_stats_parsable,
 		      "C \tC \t%ld \t%s \t%d \t%s \t%d \t%d \t%s \t",
 		      time(0),a1,key->localport,a2,key->foreignport,cs->ID,print_proto(cs->protocol));
 	    }
 	  else
 	    {
+	      char times[100];
+	      gettime(time(0), times);
 	      fprintf(dward_stats,
-		      "%ld: \tConnection %s:%d %s:%d ID %d protocol %s classified as ",
-		      timenow,a1,key->localport,a2,key->foreignport,cs->ID,print_proto(cs->protocol));
+		      "%s: \tConnection %s:%d %s:%d ID %d protocol %s sent %d received %d classified as ",
+		      times,a1,key->localport,a2,key->foreignport,cs->ID,print_proto(cs->protocol), cs->sent_to, cs->received_from);
 	      fprintf(dward_stats_parsable,
-		      "C \tC \t%ld \t%s \t%d \t%s \t%d \t%d \t%s \t",
-		      timenow,a1,key->localport,a2,key->foreignport,cs->ID,print_proto(cs->protocol));
+		      "C \tC \t%s \t%s \t%d \t%s \t%d \t%d \t%s \t",
+		      times,a1,key->localport,a2,key->foreignport,cs->ID,print_proto(cs->protocol));
 	    }
 	  
 	  switch(cs->classification)

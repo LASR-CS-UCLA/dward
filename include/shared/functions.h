@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 
+void gettime(unsigned int, char*);
 int isNumber(char*);
 int isIPAddress(char*);
 void get_word(char*, int*, char*);

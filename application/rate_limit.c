@@ -108,13 +108,15 @@ void variable_rate_limit(struct hash_entry* he)
 		    }
 		  else
 		    {
+		      char times[100];
+		      gettime(time(0), times);
 		      fprintf(dward_stats,
-			    "%ld: \tAuthoritatively set the rate limit "
+			    "%s: \tAuthoritatively set the rate limit "
 			    "for %s ID %d to %d\n",
-			    timenow,inet_ntoa(in), fs->ID, rl);
+			    times,inet_ntoa(in), fs->ID, rl);
 		      fprintf(dward_stats_parsable,
-			      "RL \tCS-SET \t%ld \t%s \t%d \t%d \n",
-			      timenow,inet_ntoa(in), fs->ID, rl);
+			      "RL \tCS-SET \t%s \t%s \t%d \t%d \n",
+			      times,inet_ntoa(in), fs->ID, rl);
 		    }
 		fflush(dward_stats);
 		fflush(dward_stats_parsable);  
@@ -135,14 +137,16 @@ void variable_rate_limit(struct hash_entry* he)
 		    }
 		  else
 		    {
+		      char times[100];
+		      gettime(time(0), times);
 		      fprintf(dward_stats,
-			      "%ld: \tAuthoritatively set the rate limit "
+			      "%s: \tAuthoritatively set the rate limit "
 			      "for %s ID %d to MAX_RATE %d\n\t\t"
 			      "and will be removed next\n",
-			      timenow,inet_ntoa(in),fs->ID, rl);
+			      times,inet_ntoa(in),fs->ID, rl);
 		      fprintf(dward_stats_parsable,
-			      "RL \tCS-MAX \t%ld \t%s \t%d \t%d \n",
-			      timenow,inet_ntoa(in), fs->ID, rl);
+			      "RL \tCS-MAX \t%s \t%s \t%d \t%d \n",
+			      times,inet_ntoa(in), fs->ID, rl);
 		    }
 		  fflush(dward_stats);
 		  fflush(dward_stats_parsable);
@@ -213,14 +217,16 @@ void variable_rate_limit(struct hash_entry* he)
 		    }
 		  else
 		    {
+		      char times[100];
+		      gettime(time(0), times);
 		      fprintf(dward_stats,
-			      "%ld: \tStarting exponential decrease"
+			      "%s: \tStarting exponential decrease"
 			      " of rate limit \n\ton flow to %s ID %d "
 			      "rate set to %d\n",
-			      timenow,inet_ntoa(in), fs->ID, rl);
+			      times,inet_ntoa(in), fs->ID, rl);
 		      fprintf(dward_stats_parsable,
-			      "RL \tDW-ED \t%ld \t%s \t%d \t%d \n",
-			      timenow,inet_ntoa(in), fs->ID, rl);
+			      "RL \tDW-ED \t%s \t%s \t%d \t%d \n",
+			      times,inet_ntoa(in), fs->ID, rl);
 		    }
 		 fflush(dward_stats);
 		 fflush(dward_stats_parsable);
@@ -276,15 +282,17 @@ void variable_rate_limit(struct hash_entry* he)
 			}
 		      else
 			{
+			  char times[100];
+			  gettime(time(0), times);
 			  fprintf(dward_stats,
-				  "%ld: \tStarting slow recovery,"
+				  "%s: \tStarting slow recovery,"
 				  " linear increase"
 				  " of rate limit \n\ton flow to %s ID %d"
 				  "rate set to %d\n",
-				  timenow,inet_ntoa(in), fs->ID, rl);
+				  times,inet_ntoa(in), fs->ID, rl);
 			  fprintf(dward_stats_parsable,
-				  "RL \tDW-LI \t%ld \t%s \t%d \t%d \n",
-				  timenow,inet_ntoa(in), fs->ID, rl);
+				  "RL \tDW-LI \t%s \t%s \t%d \t%d \n",
+				  times,inet_ntoa(in), fs->ID, rl);
 			}
 			fflush(dward_stats);
 			fflush(dward_stats_parsable);
@@ -318,15 +326,17 @@ void variable_rate_limit(struct hash_entry* he)
 			}
 		      else
 			{
+			  char times[100];
+			  gettime(time(0), times);
 			  fprintf(dward_stats,
-				  "%ld: \tStarting fast recovery,"
+				  "%s: \tStarting fast recovery,"
 				  " exponential increase"
 				  " of rate limit \n\ton flow to %s ID %d"
 				  "rate set to %d\n",
-				  timenow,inet_ntoa(in), fs->ID, rl);
+				  times,inet_ntoa(in), fs->ID, rl);
 			  fprintf(dward_stats_parsable,
-				  "RL \tDW-EI \t%ld \t%s \t%d \t%d \n",
-				  timenow,inet_ntoa(in), fs->ID, rl);
+				  "RL \tDW-EI \t%s \t%s \t%d \t%d \n",
+				  times,inet_ntoa(in), fs->ID, rl);
 			}
 			fflush(dward_stats);
 			fflush(dward_stats_parsable);		    
@@ -349,15 +359,17 @@ void variable_rate_limit(struct hash_entry* he)
 			}
 		      else
 			{
+			  char times[100];
+			  gettime(time(0), times);
 			  fprintf(dward_stats,
-				  "%ld: \tRate for"
+				  "%s: \tRate for"
 				  " flow to %s ID %d"
 				  " reached MAX_RATE %d\n\t"
 				  "and will be removed next\n",
-				  timenow,inet_ntoa(in), fs->ID, rl);
+				  times,inet_ntoa(in), fs->ID, rl);
 			  fprintf(dward_stats_parsable,
-				  "RL \tDW-MAX \t%ld \t%s \t%d \t%d \n",
-				  timenow,inet_ntoa(in), fs->ID, rl);
+				  "RL \tDW-MAX \t%s \t%s \t%d \t%d \n",
+				  times,inet_ntoa(in), fs->ID, rl);
 			}
 		   	fflush(dward_stats);
 			fflush(dward_stats_parsable); 
@@ -397,12 +409,14 @@ void variable_rate_limit(struct hash_entry* he)
 	    }
 	  else
 	    {
-	      fprintf(dward_stats,"%ld: \tRemoved rate limit"
+	      char times[100];
+	      gettime(time(0), times);
+	      fprintf(dward_stats,"%s: \tRemoved rate limit"
 		      " on flow to %s ID %d\n",
-		      timenow,inet_ntoa(in),fs->ID);
+		      times,inet_ntoa(in),fs->ID);
 	      fprintf(dward_stats_parsable,
-		      "RL \tDW-REM \t%ld \t%s \t%d \n",
-		      timenow,inet_ntoa(in), fs->ID);
+		      "RL \tDW-REM \t%s \t%s \t%d \n",
+		      times,inet_ntoa(in), fs->ID);
 	    }
 	  fflush(dward_stats);
 	}
@@ -416,7 +430,11 @@ void variable_rate_limit(struct hash_entry* he)
       if(ABSOLUTE_TIME)
 	fprintf(rlstats,"%d %d %s\n",time(0),rl,inet_ntoa(in));
       else
-	fprintf(rlstats,"%d %d %s\n",timenow,rl,inet_ntoa(in));
+	{
+	      char times[100];
+	      gettime(time(0), times);
+	      fprintf(rlstats,"%s %d %s\n",times,rl,inet_ntoa(in));
+	}
       fflush(rlstats);
     }
   else 

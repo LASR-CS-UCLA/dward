@@ -1,7 +1,7 @@
 #include <linux/types.h>
 #include <linux/time.h>
 #include <linux/config.h>  
-#include <linux/malloc.h> 
+#include <linux/slab.h> 
 #include <linux/vmalloc.h> 
 #include <linux/mm.h> 
 #include <linux/module.h>

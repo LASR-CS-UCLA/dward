@@ -12,7 +12,7 @@ D-WARD \- source-based DDoS defense tool
 .B  [ -inc ] [ -gs | -g \fIserverIP\fP ] [ -rt \fIrtdir\fP ] 
 .br
 .ti +6
-.B [ libpcap options ]
+.B [ -p \fIIP_address\fP \fIIP_mask\fP ]
 
 .SH DESCRIPTION
 .B D-WARD
@@ -29,7 +29,7 @@ Print debug information in \fIdebug\fP directory.
 Print more detailed debug information in \fIdebug\fP directory.
 .TP 
 .B \-s 
-.RB "Print statistics information in \fIstats\fP directory. File \fIstats.txt\fP contains charting-ready statistics on \fBtotal\fP outgoing data flow through D-WARD in 6 columns: time, number of legitimate packets dropped, number of legitimate packets forwarded, number of attack packets dropped, number of attack packets forwarded, and attack detection flag. Differentiation between legitimate and attack packets " "for statistics gathering purposes only" " is done using TOS value in IP header field (see \fBREADME.txt\fP). File \fIrlstats.txt\fP contains charting-ready data in 3 columns: time, rate limit, and victim IP. File \fItime.txt\fP contains detection time, and time when the attack flow is constrained below 5%"
+.RB "Print statistics information in \fIstats\fP directory. File \fIstats.txt\fP contains charting-ready statistics on \fBtotal\fP outgoing data flow through D-WARD in 6 columns: time, number of legitimate bytes dropped, number of legitimate bytes forwarded, number of attack bytes dropped, number of attack bytes forwarded, and attack detection flag. Differentiation between legitimate and attack packets " "for statistics gathering purposes only" " is done using TOS value in IP header field (see \fBREADME.txt\fP). File \fIrlstats.txt\fP contains charting-ready data in 3 columns: time, rate limit, and victim IP.
 .TP 
 .B \-C
 Communicate with COSSACK defense system to achieve cooperative defense. 
@@ -38,7 +38,7 @@ Communicate with COSSACK defense system to achieve cooperative defense.
 Log absolute time for red team logs. If this is not set, relative time will be logged, from start of D-WARD run. 
 .TP 
 .B \-rep
-Read packet data from tracefiles in directory \fItracedir\fP instead of using \fIlibpcap\fP to catch live traffic. These files must be in special format.
+Read packet data from \fItracefile\fP instead of live traffic. The file must be in tcpdump format.
 .TP 
 .B \-inc
 Use extended statistics to detect slowly increasing attacks.
@@ -50,9 +50,10 @@ Contact GUI server on the same machine to report traffic statistics each second.
 Contact GUI server on machine \fIserverIP\fP to report traffic statistics each second.
 .TP 
 .B \-rt
-Collect data for Red Team experiment in \fIrtdir\fP.
-
-For \fIlibpcap options\fP see libpcap manual or look at man pages of \fItcpdump\fP.
+Collect data for Red Team experiment in \fIrtdir\fP. File \fBdward_stats.txt\fPcontains human-readable information about D-WARD events. Records are generated on transition only. File \fBdward_stats_parsable.txt\fP contains parsable version of D-WARD events. File \fBdward_coss_stats.txt\fP records messages from COSSACK to D-WARD and \fBcoss_stats.txt\fP records COSSACK events.
+.TP 
+.B \-p
+Set D-WARD police address set (source network address space) to \fIIP_address/IP_mask\fP.
 
 .SH BUGS
 None so far. If you discover a bug, please E-mail authors so that it can be fixed.

@@ -509,12 +509,14 @@ void print_stats()
     }
   for(i=0;i<index;i++)
     {
+      char times[100];
+      gettime(time(0), times);
       if (ABSOLUTE_TIME)
 	fprintf(stats,"%ld %d %d %d %d %f\n",time(0)-index+i,
 		gd[i], gp[i],
 		bd[i], bp[i], Astats);
 	  else
-	    fprintf(stats,"%ld %d %d %d %d %f\n",ct-bt-index+i,
+	    fprintf(stats,"%s %d %d %d %d %f\n",times,
 		    gd[i], gp[i],
 		    bd[i], bp[i], Astats);
       fflush(stats);
@@ -530,13 +532,25 @@ int main(int argc, char** argv)
   int i;
   pthread_t threadp,threaddef, threadpm, threadc, threadrt;
   FILE* prefixinfo;
-  
+  char timestamp[80];
+
   timenow = 0;
   bt = time(0);
   
   /* Initialize RNG */
   srand(time(0));
   
+  /* Create timestamp for log files */
+  strcpy(timestamp,ctime(&bt));
+  /* Replace spaces with underscores,
+     and colons with dashes */
+  for(i=0;i<strlen(timestamp);i++)
+    if(timestamp[i]==' ')
+      timestamp[i] = '_';
+    else if(timestamp[i]==':')
+      timestamp[i] = '-';
+  timestamp[strlen(timestamp)-1]=0;
+
   /* Take out options */
   for(i=0;i<argc;i++)
     {
@@ -656,15 +670,22 @@ int main(int argc, char** argv)
 	    WATCHDOG_PORT = atoi(right);
 	}
     }
+  /* Create statistics directory */
+  if (statsdir)
+    {
+      char path[100];
+      sprintf(path,"%s/%s",statsdir,timestamp);
+      mkdir(path,S_IRWXU);
+    }
   /* Open statistics files */
   if (STATS)
     {
       char temp[80];
-      sprintf(temp,"%s/stats.txt",statsdir);
+      sprintf(temp,"%s/%s/stats.txt",statsdir,timestamp);
       stats = fopen(temp,"w");
-      sprintf(temp,"%s/time.txt",statsdir);
+      sprintf(temp,"%s/%s/time.txt",statsdir,timestamp);
       timefile = fopen(temp,"w");
-      sprintf(temp,"%s/rlstats.txt",statsdir);
+      sprintf(temp,"%s/%s/rlstats.txt",statsdir,timestamp);
       rlstats = fopen(temp,"w");
       /* Fail gracefully if you have to */
       if (!stats || !timefile || !rlstats)
@@ -680,13 +701,13 @@ int main(int argc, char** argv)
   if (RED_TEAM)
     {
       char temp[80];
-      sprintf(temp,"%s/dward_coss_stats.txt",statsdir);
+      sprintf(temp,"%s/%s/dward_coss_stats.txt",statsdir,timestamp);
       dward_coss_stats = fopen(temp,"w");
-      sprintf(temp,"%s/coss_stats.txt",statsdir);
+      sprintf(temp,"%s/%s/coss_stats.txt",statsdir,timestamp);
       coss_stats = fopen(temp,"w");
-      sprintf(temp,"%s/dward_stats.txt",statsdir);
+      sprintf(temp,"%s/%s/dward_stats.txt",statsdir,timestamp);
       dward_stats = fopen(temp,"w");
-      sprintf(temp,"%s/dward_stats_parsable.txt",statsdir);
+      sprintf(temp,"%s/%s/dward_stats_parsable.txt",statsdir,timestamp);
       dward_stats_parsable = fopen(temp,"w");
       /* Fail gracefully if you have to */
       if(!dward_coss_stats || !coss_stats 
