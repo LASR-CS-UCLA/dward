@@ -15,7 +15,10 @@ enum conn_type {TCP=6, UDP=17, ICMP=1, OTHER=0};
 
 /* Application state */
 enum app_state {NOSTATE, ERROR, DNS_REQ, DNS_RESP, 
-		NTP_SENT, NTP_REC, NTP_SENTREC};
+		NTP_SENT, NTP_REC, NTP_SENTREC, STREAMING};
+
+/* Staleness of RTSP connection */
+#define STREAM_STALE 10
 
 /* DNS Expiry */
 #define DNS_EXPIRY 1
@@ -26,6 +29,8 @@ enum app_state {NOSTATE, ERROR, DNS_REQ, DNS_RESP,
 /* UDP application ports */
 #define DNS_PORT 53
 #define NTP_PORT 123
+#define RTSP_PORT 554
+#define RP_PORT 6970
 
 struct conn_stats
 {
@@ -93,6 +98,7 @@ unsigned long conn_hash2(struct conn_key*, unsigned long);
 void clean_conn_hash();
 long find_conn(char *, char*, char*, char*);
 long find_conn_num(unsigned int,  unsigned int, short, short);
+struct conn_stats* find_partial_conn_num(unsigned int,  short, unsigned int);
 long add_conn(char*, char*, char*, char*, enum conn_type);
 long add_conn_num(unsigned int,  unsigned int, short, short, enum conn_type);
 int get_conn(char*, char*, short, short, int);

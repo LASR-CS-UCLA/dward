@@ -461,10 +461,20 @@ void protocol_classify(struct hash_entry* he)
 	  }
 	else if (cs->protocol == UDP)
 	  {
+	    double rtp_rto;
+	    if (cs->received_from == 0)
+	      rtp_rto =  cs->sent_to;
+	    else
+	      rtp_rto = (double)cs->sent_to/cs->received_from;
 	    cs->droppedp = droppedp;
-	    if (cs->application_state == ERROR)
+	    if (cs->application_state == ERROR ||
+		(key->foreignport == RP_PORT && rtp_rto > MAX_RTP_RTO))
 	      {
 		cs->classification = BAD;
+		printf("Classified %x:%d to %x:%d as bad, state %d rto %lf\n",
+		       key->localIP, key->localport, 
+		       key->foreignIP, key->foreignport,
+		       cs->application_state, rtp_rto);
 		cdel++;
 		/* Remove it from good connections */
 		delconn(key->localIP,key->foreignIP,
@@ -476,6 +486,10 @@ void protocol_classify(struct hash_entry* he)
 	    else if (cs->application_state != NOSTATE)
 	      {
 		cs->classification = GOOD;
+		printf("Classified %x:%d to %x:%d as good, state %d rto %lf\n",
+		       key->localIP, key->localport, 
+		       key->foreignIP, key->foreignport,
+		       cs->application_state, rtp_rto);
 		cadd++;
 		/* Add it to good connections */
 		addconn(key->localIP,key->foreignIP,

@@ -112,6 +112,10 @@ void parse_packets(unsigned char* buffer, int plen, int packet_count)
             {
               ptype = NTP;
             }
+          if(sport == RP_PORT || dport == RP_PORT)
+            {
+              ptype = STREAM;
+            }
           if(sport == DNS_PORT || dport == DNS_PORT)
             {
               if(*(apphdr+2)&128)

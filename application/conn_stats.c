@@ -186,6 +186,39 @@ long find_conn(char *address1, char* address2, char* port1, char* port2)
   return find_conn_num(a1,a2,p1,p2); 
 }
 
+/* Finds connection, given partial data.
+   Really puts an overhead on system since
+   it traverses all connections to find the 
+   needed one.
+   input: unsigned int IP address, short known_port,
+   unsigne int another IP address with unknown port
+   output: pointer to data, 0 - not found */
+struct conn_stats* find_partial_conn_num(unsigned int address1,   
+					 short port1, unsigned int address2)
+{
+  long i;
+  struct conn_key key;
+
+  printf("Looking for %x and %x and %d\n",address1,address2,port1);
+  for(i=0;i<ConnHash->size;i++)
+    {
+      /* For each valid connection */
+      if(ConnHash->entries[i].state == VALID)
+        {
+	  key = *((struct conn_key*)ConnHash->entries[i].key);
+	  printf("Checking %x:%d to %x:%d\n",key.localIP, key.localport,
+		 key.foreignIP, key.foreignport);
+	  if(key.localIP == address1 && key.foreignIP == address2
+	     && key.foreignport == port1)
+	      return (struct conn_stats*) ConnHash->entries[i].data;
+	  if(key.localIP == address1 && key.foreignIP == address2
+	     && key.localport == port1)
+	      return (struct conn_stats*) ConnHash->entries[i].data;
+	}
+    }
+  return 0;
+}
+
 /* Finds given connection in numeric form, 
    really just masks the fact that 
    we use hash for statistics bookkeeping 
@@ -507,6 +540,8 @@ int update_conn_num(unsigned int address1,  unsigned int address2,
 	data->app_state_expiry = DNS_EXPIRY;
       else if(ptype == NTP)
 	data->app_state_expiry = NTP_EXPIRY;
+      else if(ptype == STREAM)
+	data->app_state_expiry = 0;
       else
 	data->app_state_expiry = 0;
       data->counter = 0;
@@ -678,7 +713,31 @@ int update_conn_num(unsigned int address1,  unsigned int address2,
               else
                 cs->application_state = ERROR;
             }
-        }
+	  else if (ptype == STREAM)
+	    {
+	      /* Check if there is RTSP connection that is live */
+	      struct conn_stats *rtsp1 = 
+		(struct conn_stats*)
+		find_partial_conn_num(address1,RTSP_PORT,address2);
+	      if (rtsp1)
+		{
+		  float stale;
+		  ftime(tm);
+		  /* Check liveness */
+		  stale = tm->time + (double)tm->millitm/1000 - cs->timestamp;
+		  printf("Found RTSP, stale %f\n",stale);
+		  if(stale > STREAM_STALE)
+		    cs->application_state = ERROR;
+		  else
+		    cs->application_state = STREAMING;
+		}
+	      else
+		{
+		  cs->application_state = ERROR;
+		  printf("Not Found RTSP\n");
+		}
+	    }
+	}
     }
   else
     {	
@@ -728,6 +787,30 @@ int update_conn_num(unsigned int address1,  unsigned int address2,
               else
                 cs->application_state = ERROR;
             }
+	  else if (ptype == STREAM)
+	    {
+	      /* Check if there is RTSP connection that is live */
+	      struct conn_stats *rtsp1 = 
+		(struct conn_stats*)
+		find_partial_conn_num(address1,RTSP_PORT,address2);
+	      if (rtsp1)
+		{
+		  float stale;
+		  ftime(tm);
+		  /* Check liveness */
+		  stale = tm->time + (double)tm->millitm/1000 - cs->timestamp;
+		  printf("Found RTSP, stale %f\n",stale);
+		  if(stale > STREAM_STALE)
+		    cs->application_state = ERROR;
+		  else
+		    cs->application_state = STREAMING;
+		}
+	      else
+		{
+		  cs->application_state = ERROR;
+		  printf("Not Found RTSP\n");
+		}
+	    }
 	}
     }
   free(tm);
